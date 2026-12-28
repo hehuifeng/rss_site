@@ -1,291 +1,358 @@
 <!doctype html>
 <html lang="zh">
-<head>
-  <meta charset="utf-8" />
-  <title>Paper Tracker</title>
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="description" content="Nature 系列期刊论文聚合检索平台" />
-  <meta name="theme-color" content="#e4e9f2" />
-  <!-- 首屏前同步设置主题,避免深色用户看到白闪 -->
-  <script>
-    (function () {
-      try {
-        var m = localStorage.getItem('pt_theme') || 'auto';
-        var dark = m === 'dark' ||
-          (m === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-        var meta = document.querySelector('meta[name="theme-color"]');
-        if (meta) meta.setAttribute('content', dark ? '#0b1220' : '#e4e9f2');
-      } catch (e) {
-        document.documentElement.dataset.theme = 'light';
-      }
-    })();
-  </script>
-  <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
-  <link rel="manifest" href="./manifest.webmanifest" />
-  <link rel="stylesheet" href="styles.css" />
-</head>
-<body>
-  <!-- Database Loading Overlay -->
-  <div id="db-loading-overlay" class="db-loading-overlay" aria-live="assertive">
-    <div class="db-loading-card">
-      <div class="db-loading-spinner"></div>
-      <p class="db-loading-text">正在加载论文数据库...</p>
-      <p id="db-loading-progress" class="db-loading-progress"></p>
-      <p class="db-loading-hint">首次加载约需数秒，之后可离线秒开</p>
-      <div id="db-load-error" class="db-load-error" hidden>
-        <p class="db-load-error-title">数据库加载失败</p>
-        <ul id="db-load-error-list" class="db-load-error-list"></ul>
-        <button id="db-retry" class="btn-primary-outline">重试</button>
-        <p class="db-load-error-hint">可检查网络后重试，或稍后访问</p>
-      </div>
-    </div>
-  </div>
-
-  <nav class="top-nav">
-    <div class="nav-brand">
-      <svg class="nav-logo" viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">
-        <rect width="32" height="32" rx="8" fill="#2563eb"/>
-        <text x="50%" y="55%" dominant-baseline="middle" text-anchor="middle"
-              fill="white" font-family="Georgia,serif" font-size="18" font-weight="bold">P</text>
-      </svg>
-      <span class="nav-title">Paper Tracker</span>
-    </div>
-    <div class="nav-tabs">
-      <button class="tab active" data-target="search">
-        <svg class="tab-icon" viewBox="0 0 20 20" width="16" height="16" fill="currentColor">
-          <path d="M8 4a4 4 0 100 8 4 4 0 000-8zM2 8a6 6 0 1110.89 3.476l4.817 4.817a1 1 0 01-1.414 1.414l-4.816-4.816A6 6 0 012 8z"/>
-        </svg>
-        首页
-      </button>
-      <button class="tab" data-target="about">
-        <svg class="tab-icon" viewBox="0 0 20 20" width="16" height="16" fill="currentColor">
-          <path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clip-rule="evenodd"/>
-        </svg>
-        说明
-      </button>
-      <button id="theme-toggle" class="theme-toggle" type="button" aria-label="切换主题"></button>
-    </div>
-  </nav>
-
-  <section id="search" class="tab-content active">
-    <header class="search-header">
-      <div class="header-top">
-        <div class="header-title-group">
-          <h1 class="header-title">Paper Tracker</h1>
-          <span class="header-subtitle">Nature 系列期刊论文聚合检索</span>
-          <span class="header-subtitle">（基于 Nature RSS feed，数据自 2025 年 8 月 13 日起持续更新，暂不包含更早期文献。）</span>
-        </div>
-        <div class="header-actions">
-          <div id="db-updated" class="db-updated" aria-live="polite"></div>
-        </div>
-      </div>
-
-      <!-- 「我来过」签到(单独一行,人人可见) -->
-      <div class="been-here-row" aria-label="到访签到">
-        <button id="been-here-btn" class="been-here-btn" type="button">
-          <span class="bh-hand" aria-hidden="true">👋</span>
-          <span id="been-here-label">我来过</span>
-        </button>
-        <p class="been-here-count">已有 <span id="been-here-num">…</span> 人次到这里看过论文</p>
-      </div>
-      <p id="been-here-mine" class="been-here-mine" hidden></p>
-
-      <div class="controls">
-        <!-- Row 1: Search Input -->
-        <div class="row row-search">
-          <div class="search-input-wrapper">
-            <svg class="search-icon" viewBox="0 0 20 20" width="18" height="18" fill="#94a3b8">
-              <path d="M8 4a4 4 0 100 8 4 4 0 000-8zM2 8a6 6 0 1110.89 3.476l4.817 4.817a1 1 0 01-1.414 1.414l-4.816-4.816A6 6 0 012 8z"/>
-            </svg>
-            <input id="q" type="search" placeholder="搜索论文：标题、摘要、DOI（多个关键词用空格或逗号分隔，取交集）" />
-            <button id="reset" class="btn-reset" title="清空关键词" aria-label="清空关键词">
-              <svg viewBox="0 0 20 20" width="16" height="16" fill="currentColor">
-                <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clip-rule="evenodd"/>
-              </svg>
-            </button>
-          </div>
-        </div>
-
-        <!-- Row 2: Date Filters -->
-        <div class="row row-date">
-          <span class="filter-hint">发表日期区间</span>
-          <div class="filter-date-group">
-            <input id="date_from" type="date" aria-label="起始日期" />
-            <span class="date-separator">&mdash;</span>
-            <input id="date_to" type="date" aria-label="终止日期" />
-          </div>
-          <div class="quick-range" role="group" aria-label="快捷时间筛选">
-            <button class="btn range-btn" data-range="3d">近3天</button>
-            <button class="btn range-btn" data-range="7d">近7天</button>
-            <button class="btn range-btn" data-range="30d">近30天</button>
-          </div>
-        </div>
-
-        <!-- Row 3: Select Filters -->
-        <div class="row row-filters">
-          <select id="journal" class="filter-select">
-            <option value="">全部期刊</option>
-          </select>
-          <select id="type-selector" class="filter-select">
-            <option value="">全部类型</option>
-          </select>
-          <select id="sort" class="filter-select" aria-label="排序方式">
-            <option value="date-desc">最新发表在前</option>
-            <option value="date-asc">最早发表在前</option>
-          </select>
-        </div>
-
-        <!-- Row 4: Tag Filters -->
-        <div class="row row-tags">
-          <span class="filter-hint">按 tag 筛选：</span>
-          <div id="tag-buttons" class="tag-buttons" role="group" aria-label="tag 筛选（可多选）"></div>
-        </div>
-
-        <!-- Row 5: Reset + Bilingual -->
-        <div class="row row-reset">
-          <button id="bilingual-toggle-float" class="btn-bilingual-full" aria-pressed="false" title="切换中英双语显示">
-            <svg viewBox="0 0 20 20" width="16" height="16" fill="currentColor">
-              <path d="M7.75 2a.75.75 0 01.75.75V7h4.5a.75.75 0 010 1.5h-4.5v1.25a.75.75 0 01-1.5 0V8.5H2.75a.75.75 0 010-1.5H7V2.75A.75.75 0 017.75 2zm4.5 9a.75.75 0 01.75.75V17h1.25a.75.75 0 010 1.5H13.5v1.25a.75.75 0 01-1.5 0V18.5H11a.75.75 0 010-1.5h1v-5.25a.75.75 0 01.75-.75z"/>
-            </svg>
-            <span>双语：关</span>
-          </button>
-          <button id="reset-all" class="btn-reset-all" title="清空所有筛选条件">重置所有筛选条件</button>
-        </div>
-      </div>
+  <head>
+    <meta charset="utf-8" />
+    <title>Paper Tracker</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Nature 系列期刊论文聚合检索平台" />
+    <meta name="theme-color" content="#fcfaf5" />
+    <!-- 首屏前同步设置主题,避免深色用户看到白闪 -->
+    <script>
+      (function () {
+        try {
+          var m = localStorage.getItem('pt_theme') || 'auto';
+          var dark =
+            m === 'dark' || (m === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', dark ? '#1c1b18' : '#fcfaf5');
+        } catch (e) {
+          document.documentElement.dataset.theme = 'light';
+        }
+      })();
+    </script>
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="stylesheet" href="styles.css?v=5" />
+  </head>
+  <body>
+    <header>
+      <h1>
+        <i aria-hidden="true">P</i>
+        Paper Tracker
+      </h1>
+      <small>
+        Nature 系列
+        <span id="db-updated"></span>
+      </small>
+      <nav aria-label="主导航">
+        <button class="tab" data-target="search">论文</button>
+        <button class="tab" data-target="footprints">足迹</button>
+        <button class="tab" data-target="about">说明</button>
+        <span id="ink" aria-hidden="true"></span>
+      </nav>
+      <button id="theme-toggle" aria-label="切换主题"></button>
     </header>
+    <div id="db-loading-overlay" class="db-loading-overlay" role="status">
+      <div class="db-loading-card">
+        <div class="db-loading-spinner"></div>
+        <p class="db-loading-text">正在加载论文数据库...</p>
+        <p id="db-loading-progress" class="db-loading-progress"></p>
+        <p class="db-loading-hint">首次加载约需数秒，之后可离线秒开</p>
+        <div id="db-load-error" class="db-load-error" hidden>
+          <p class="db-load-error-title">数据库加载失败</p>
+          <ul id="db-load-error-list" class="db-load-error-list"></ul>
+          <button id="db-retry" class="btn-primary-outline">重试</button>
+          <p class="db-load-error-hint">可检查网络后重试，或稍后访问</p>
+        </div>
+      </div>
+    </div>
 
-    <main>
-      <div id="stats"></div>
-      <div id="list"></div>
-      <div id="search-loading" class="search-loading" hidden>
-        <div class="search-loading-spinner"></div>
-      </div>
-      <div id="empty-state" class="empty-state" hidden>
-        <svg class="empty-state-icon" viewBox="0 0 64 64" width="64" height="64">
-          <circle cx="32" cy="28" r="16" fill="none" stroke="#94a3b8" stroke-width="2"/>
-          <line x1="44" y1="40" x2="56" y2="52" stroke="#94a3b8" stroke-width="2" stroke-linecap="round"/>
-          <line x1="24" y1="28" x2="40" y2="28" stroke="#94a3b8" stroke-width="2" stroke-linecap="round"/>
-        </svg>
-        <p class="empty-state-title">未找到匹配的论文</p>
-        <p class="empty-state-hint">请尝试调整关键词、日期范围或筛选项</p>
-        <button id="empty-reset" class="btn-primary-outline">重置筛选条件</button>
-      </div>
-      <div class="pager" role="navigation" aria-label="分页导航">
-        <button id="prev" class="pager-btn" aria-label="上一页">
-          <svg viewBox="0 0 20 20" width="16" height="16" fill="currentColor">
-            <path fill-rule="evenodd" d="M12.707 5.293a1 1 0 010 1.414L9.414 10l3.293 3.293a1 1 0 01-1.414 1.414l-4-4a1 1 0 010-1.414l4-4a1 1 0 011.414 0z" clip-rule="evenodd"/>
-          </svg>
-          上一页
-        </button>
-        <div class="pager-info">
-          <span id="pageinfo">第 1 页</span>
-          <span id="pagecount">/ 共 1 页</span>
+    <main id="search" class="view" hidden inert>
+      <aside id="panel" aria-label="筛选论文">
+        <div class="row">
+          <h2>筛选</h2>
+          <button id="reset-all">重置筛选</button>
         </div>
-        <div class="pager-goto">
-          <input id="goto-page" type="number" min="1" step="1" placeholder="页码" aria-label="输入页码" />
-          <button id="goto-btn" class="pager-goto-btn">跳转</button>
+        <h4>发表日期</h4>
+        <div id="ranges">
+          <button class="range-btn" data-n="3">近3天</button>
+          <button class="range-btn" data-n="7">近7天</button>
+          <button class="range-btn" data-n="30">近30天</button>
         </div>
-        <button id="next" class="pager-btn" aria-label="下一页">
-          下一页
-          <svg viewBox="0 0 20 20" width="16" height="16" fill="currentColor">
-            <path fill-rule="evenodd" d="M7.293 14.707a1 1 0 010-1.414L10.586 10 7.293 6.707a1 1 0 011.414-1.414l4 4a1 1 0 010 1.414l-4 4a1 1 0 01-1.414 0z" clip-rule="evenodd"/>
+        <label>
+          从
+          <input type="date" id="date_from" aria-label="起始日期" />
+        </label>
+        <label>
+          至
+          <input type="date" id="date_to" aria-label="终止日期" />
+        </label>
+        <small id="dateError" role="alert" hidden>起始日期晚于终止日期</small>
+        <h4 id="jname">期刊</h4>
+        <select id="journal" aria-labelledby="jname">
+          <option value="">全部期刊</option>
+        </select>
+        <h4 id="tname">论文类型</h4>
+        <select id="type-selector" aria-labelledby="tname">
+          <option value="">全部类型</option>
+        </select>
+        <h4>主题标签</h4>
+        <div id="tag-buttons" role="group" aria-label="主题标签，单选"></div>
+        <small>
+          可跨条件组合 · 数量为全库统计
+          <br />
+          收录自 2025-08-13
+        </small>
+        <button id="close-panel">查看结果</button>
+      </aside>
+      <div id="area">
+        <label class="search-box">
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 20 20"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+          >
+            <circle cx="8" cy="8" r="6" />
+            <path d="m13 13 5 5" />
           </svg>
-        </button>
+          <input
+            type="search"
+            aria-label="搜索标题、摘要或 DOI"
+            id="q"
+            placeholder="搜索标题、摘要或 DOI"
+            aria-describedby="hint"
+          />
+          <kbd>/</kbd>
+        </label>
+        <span id="hint" class="sr">空格或逗号分词，需全部命中</span>
+
+        <div id="tools" tabindex="-1">
+          <output id="stats" aria-live="polite"></output>
+          <button id="clear-compare" hidden title="取消本页高亮（Esc）"></button>
+          <button id="filter" aria-controls="panel" aria-expanded="false">筛选 ▾</button>
+          <select id="sort" aria-label="排序方式">
+            <option value="date-desc">最新优先</option>
+            <option value="date-asc">最早优先</option>
+          </select>
+          <button id="bilingual-toggle-float" aria-pressed="false">双语</button>
+        </div>
+        <div id="conditions"></div>
+        <div id="empty-state" hidden>
+          <span>没有匹配的论文。</span>
+          <button id="empty-reset">清空筛选</button>
+        </div>
+        <div id="list"></div>
+        <div id="pager" role="navigation" aria-label="分页">
+          <button id="prev">上一页</button>
+          <label>
+            第
+            <input type="number" id="goto-page" min="1" aria-label="页码" />
+            /
+            <span id="pages"></span>
+            页
+          </label>
+          <button id="goto-btn">跳转</button>
+          <button id="next">下一页</button>
+        </div>
+        <button id="back-to-top" hidden aria-label="回到顶部">↑</button>
       </div>
     </main>
-  </section>
+    <main id="footprints" class="view" hidden>
+      <div class="foot-head">
+        <div>
+          <h2>读者足迹</h2>
+          <p>
+            已有
+            <strong id="been-here-num">…</strong>
+            人次在这里签到
+          </p>
+        </div>
+        <div class="stamp-box">
+          <button id="been-here-btn">
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              aria-hidden="true"
+            >
+              <path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z" />
+              <circle cx="12" cy="10" r="2.8" />
+            </svg>
+            <span>我来过</span>
+          </button>
+          <small id="been-here-mine" role="status"></small>
+        </div>
+      </div>
+      <div class="atlas">
+        <div>
+          <div class="row">
+            <h3>签到地图</h3>
+            <small id="map-date"></small>
+          </div>
+          <div id="map" aria-label="省级签到分布" role="img"></div>
+          <div class="row legend">
+            <span id="map-hint">选择地区查看签到人次</span>
+            <small>
+              少
+              <i></i>
+              多
+            </small>
+          </div>
+        </div>
+        <div class="ranking">
+          <h3>地区分布</h3>
+          <small>按累计签到人次排列</small>
+          <ol id="regions"></ol>
+          <p id="map-status" role="status">正在加载地区汇总…</p>
+          <button id="map-retry" hidden>重新加载</button>
+        </div>
+      </div>
+      <p class="privacy">
+        签到时会记录 IP、浏览器信息和来源页面，明细仅站长可见。地图按 IP
+        估算省级地区，每日更新至前一天。仅展示达到 3
+        个不同访客标识的地区，不含海外或定位未知的签到。每次点击计为一次签到。
+      </p>
+    </main>
+    <main class="view prose" id="about" hidden>
+      <h2>使用说明</h2>
 
-  <section id="about" class="tab-content">
-    <header class="search-header">
-      <h1 class="header-title">说明</h1>
-    </header>
-    <main class="about-main">
+      <p>
+        <strong>Paper Tracker</strong>
+        是一个快速浏览最新学术论文的平台。
+      </p>
 
-      <p><strong>Paper Tracker</strong> 是一个快速浏览最新学术论文的平台。</p>
+      <p>
+        后台每天 06:00 自动检查目标期刊的
+        <code>RSS</code>
+        订阅，抓取、翻译新论文并写入数据库（压缩后约 9 MB）。
+      </p>
 
-      <p>后台每天 06:00 自动检查目标期刊的 <code>RSS</code> 订阅，抓取、翻译新论文并写入数据库（压缩后约 9 MB）。</p>
+      <p>
+        标题和摘要的翻译由
+        <code>qwen-flash</code>
+        模型完成（
+        <code>https://dashscope.aliyuncs.com/compatible-mode/v1</code>
+        ）。
+      </p>
 
-      <p>标题和摘要的翻译由 <code>qwen-flash</code> 模型完成（<code>https://dashscope.aliyuncs.com/compatible-mode/v1</code>）。</p>
-
-      <p>数据获取与更新机制开源于 <a href="https://github.com/hehuifeng/Nature_task_generate">hehuifeng/Nature_task_generate</a>，站点代码在 <a href="https://github.com/hehuifeng/rss_site">hehuifeng/rss_site</a>。数据库经阿里云 OSS 分发，浏览器本地缓存，支持离线访问。</p>
+      <p>
+        数据获取与更新机制开源于
+        <a href="https://github.com/hehuifeng/Nature_task_generate">hehuifeng/Nature_task_generate</a>
+        ，站点代码在
+        <a href="https://github.com/hehuifeng/rss_site">hehuifeng/rss_site</a>
+        。数据库经阿里云 OSS 分发，浏览器本地缓存，支持离线访问。
+      </p>
 
       <p>您可以通过关键词、期刊、日期、标签等条件检索，支持中英双语显示，筛选状态可分享（见地址栏）。</p>
+
+      <p>将指针移到刊名、论文类型或主题上，可对照本页的同类论文。点击可固定高亮，再点一次或按 Esc 取消。高亮不会改变筛选条件。</p>
 
       <h2>每天检查的 RSS 列表</h2>
 
       <ul class="feed-list">
-        <li>Nature: <code>https://www.nature.com/nature.rss</code></li>
-        <li>Nature Cancer: <code>https://www.nature.com/natcancer.rss</code></li>
-        <li>Nature Methods: <code>https://www.nature.com/nmeth.rss</code></li>
-        <li>Nature Protocols: <code>https://www.nature.com/nprot.rss</code></li>
-        <li>Nature Biotechnology: <code>https://www.nature.com/nbt.rss</code></li>
-        <li>Nature communications: <code>https://www.nature.com/ncomms.rss</code></li>
-        <li>Nature Machine Intelligence: <code>https://www.nature.com/natmachintell.rss</code></li>
-        <li>Nature Computational Science: <code>https://www.nature.com/natcomputsci.rss</code></li>
-        <li>Nature Reviews Molecular Cell Biology: <code>https://www.nature.com/nrm.rss</code></li>
-        <li>Nature Reviews Genetics: <code>https://www.nature.com/nrg.rss</code></li>
-        <li>Nature Reviews Cancer: <code>https://www.nature.com/nrc.rss</code></li>
+        <li>
+          Nature:
+          <code>https://www.nature.com/nature.rss</code>
+        </li>
+        <li>
+          Nature Cancer:
+          <code>https://www.nature.com/natcancer.rss</code>
+        </li>
+        <li>
+          Nature Methods:
+          <code>https://www.nature.com/nmeth.rss</code>
+        </li>
+        <li>
+          Nature Protocols:
+          <code>https://www.nature.com/nprot.rss</code>
+        </li>
+        <li>
+          Nature Biotechnology:
+          <code>https://www.nature.com/nbt.rss</code>
+        </li>
+        <li>
+          Nature communications:
+          <code>https://www.nature.com/ncomms.rss</code>
+        </li>
+        <li>
+          Nature Machine Intelligence:
+          <code>https://www.nature.com/natmachintell.rss</code>
+        </li>
+        <li>
+          Nature Computational Science:
+          <code>https://www.nature.com/natcomputsci.rss</code>
+        </li>
+        <li>
+          Nature Reviews Molecular Cell Biology:
+          <code>https://www.nature.com/nrm.rss</code>
+        </li>
+        <li>
+          Nature Reviews Genetics:
+          <code>https://www.nature.com/nrg.rss</code>
+        </li>
+        <li>
+          Nature Reviews Cancer:
+          <code>https://www.nature.com/nrc.rss</code>
+        </li>
       </ul>
-      <p>（如果您有感兴趣的其他期刊的 RSS 源，欢迎提交 <a href="https://github.com/hehuifeng/rss_site/issues">issue</a>）</p>
+      <p>
+        （如果您有感兴趣的其他期刊的 RSS 源，欢迎提交
+        <a href="https://github.com/hehuifeng/rss_site/issues">issue</a>
+        ）
+      </p>
 
       <h2>标签与关键词</h2>
-      <p class="tag-note">系统会根据标题与摘要中的关键词自动生成标签，用于初步分类与筛选。由于采用自动匹配，标签仅供参考，不能替代人工精细标注。</p>
+      <p class="tag-note">
+        系统会根据标题与摘要中的关键词自动生成标签，用于初步分类与筛选。由于采用自动匹配，标签仅供参考，不能替代人工精细标注。
+      </p>
 
       <ul class="tag-keys">
-        <li><strong>生命科学：</strong>
-          <pre class="keywords">genome; genomic; transcriptome; metagenome; proteome; cellular; stem cell; tissue; organ; neuron; neuro; protein; rna; mrna; dna; immun; immune; immunology; virus; viral; cancer; tumor; oncology; pathway; biology; biological; biomed; biomedical; life science; biochemistry; molecular; clinical trial; patient; disease; therapy</pre>
+        <li>
+          <strong>生命科学：</strong>
+          <pre class="keywords">
+genome; genomic; transcriptome; metagenome; proteome; cellular; stem cell; tissue; organ; neuron; neuro; protein; rna; mrna; dna; immun; immune; immunology; virus; viral; cancer; tumor; oncology; pathway; biology; biological; biomed; biomedical; life science; biochemistry; molecular; clinical trial; patient; disease; therapy</pre
+          >
         </li>
-        <li><strong>人工智能：</strong>
-          <pre class="keywords">ai; artificial intelligence; machine learning; ml; deep learning; dl; neural network; cnn; rnn; gan; gpt; transformer; bert; llm; foundation model; reinforcement learning; rl; q-learning; self-supervised; supervised learning; unsupervised learning; few-shot; zero-shot; transfer learning; representation learning; backpropagation; computer vision; image recognition; object detection; segmentation; natural language processing; nlp; language model; speech recognition; recommendation system; knowledge graph; ai agent; autonomous; multi-agent</pre>
+        <li>
+          <strong>人工智能：</strong>
+          <pre class="keywords">
+ai; artificial intelligence; machine learning; ml; deep learning; dl; neural network; cnn; rnn; gan; gpt; transformer; bert; llm; foundation model; reinforcement learning; rl; q-learning; self-supervised; supervised learning; unsupervised learning; few-shot; zero-shot; transfer learning; representation learning; backpropagation; computer vision; image recognition; object detection; segmentation; natural language processing; nlp; language model; speech recognition; recommendation system; knowledge graph; ai agent; autonomous; multi-agent</pre
+          >
         </li>
-        <li><strong>3D打印和增材制造：</strong>
-          <pre class="keywords">3d print; 3d-print; additive manufacturing; rapid prototyping; fused deposition modeling; fdm; fused filament fabrication; fff; stereolithography; sla; selective laser sintering; sls; powder bed; binder jetting; direct energy deposition; ded; electron beam melting; ebm; inkjet printing; bioprinting; bio-printing; extrusion printing; laser melting; metal printing; metal additive</pre>
+        <li>
+          <strong>3D打印和增材制造：</strong>
+          <pre class="keywords">
+3d print; 3d-print; additive manufacturing; rapid prototyping; fused deposition modeling; fdm; fused filament fabrication; fff; stereolithography; sla; selective laser sintering; sls; powder bed; binder jetting; direct energy deposition; ded; electron beam melting; ebm; inkjet printing; bioprinting; bio-printing; extrusion printing; laser melting; metal printing; metal additive</pre
+          >
         </li>
       </ul>
 
       <h2>隐私说明</h2>
-      <p class="tag-note">访问本站及点击「我来过」会记录 IP、浏览器信息（User-Agent）与来源页面，仅用于访问统计，且仅站长可见。</p>
+      <p class="tag-note">
+        访问本站及点击「我来过」会记录
+        IP、浏览器信息（User-Agent）与来源页面，用于访问统计。访客明细仅站长可见。「足迹」公开展示按日汇总的省级签到人次，仅列出至少有
+        3 个不同访客标识的地区，不提供个人记录。
+      </p>
 
       <h2>快捷键</h2>
-      <p class="tag-note"><code>/</code> 聚焦搜索框 · <code>←</code> / <code>→</code> 翻页</p>
+      <p class="tag-note">
+        <code>/</code>
+        聚焦搜索框 ·
+        <code>←</code>
+        /
+        <code>→</code>
+        翻页
+      </p>
     </main>
-  </section>
-
-  <footer>
-    <div id="site-stats" class="site-stats" aria-live="polite">正在加载统计...</div>
-  </footer>
-
-  <!-- 回到顶部按钮（滚动后出现） -->
-  <button id="back-to-top" class="fab fab-top" aria-label="回到顶部">
-    <svg viewBox="0 0 20 20" width="18" height="18" fill="currentColor">
-      <path fill-rule="evenodd" d="M14.707 12.707a1 1 0 01-1.414 0L10 9.414l-3.293 3.293a1 1 0 01-1.414-1.414l4-4a1 1 0 011.414 0l4 4a1 1 0 010 1.414z" clip-rule="evenodd"/>
-    </svg>
-  </button>
-
-  <script src="./sql-wasm.js"></script>
-  <script src="app.js"></script>
-  <script>
-    document.querySelectorAll('.tab').forEach(btn => {
-      btn.addEventListener('click', () => {
-        document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        document.querySelectorAll('.tab-content').forEach(sec => sec.classList.remove('active'));
-        const target = document.getElementById(btn.dataset.target);
-        if (target) target.classList.add('active');
-        // tab 状态进 URL(由 runSearch 的收口同步负责 query,这里仅切换后触发一次回写)
-        if (typeof window.__syncTab === 'function') window.__syncTab();
-      });
-    });
-  </script>
-  <script>
-    // Service Worker:壳与数据库缓存(离线可用/回访秒开)
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('./sw.js').catch(() => {});
-      navigator.serviceWorker.addEventListener('message', (e) => {
-        if (e.data && e.data.type === 'PT_DB_UPDATED') window.__showDbUpdateToast && window.__showDbUpdateToast();
-      });
-    }
-  </script>
-</body>
+    <footer><span id="site-stats" aria-live="polite"></span></footer>
+    <script src="./footprints.js?v=3"></script>
+    <script src="./app.js?v=5"></script>
+    <script>
+      // Service Worker:壳与数据库缓存(离线可用/回访秒开)
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+        navigator.serviceWorker.addEventListener('message', (e) => {
+          if (e.data && e.data.type === 'PT_DB_UPDATED')
+            window.__showDbUpdateToast && window.__showDbUpdateToast();
+        });
+      }
+    </script>
+  </body>
 </html>

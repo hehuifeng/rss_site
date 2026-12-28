@@ -34,6 +34,15 @@ PWA(可安装、可离线)。
 nature / natcancer / nmeth / nprot / nbt / ncomms / natmachintell / natcomputsci / nrm / nrg / nrc
 (完整列表见站点「说明」页;欢迎提 issue 增加新期刊)
 
+## 设计与足迹
+
+开发前先读 [DESIGN.md](DESIGN.md)。公开页在 `?tab=footprints`，签到沿用 `/api/metrics/been_here`，`stats.html` 与管理员接口保持独立。足迹、说明按需加载，不依赖论文库。
+
+- 在自建源站运行 `python3 scripts/export_footprints.py`（Python 3.9+）。现有相邻项目的 `nature_task_generate/run_daily.sh` 已在论文抓取前调用它。迁移部署时需保留这一步。导出失败会保留上次快照。
+- 脚本只读 `data/metrics.db`，按北京时间汇总到前一天，匹配 `data/china.json` 中的省级名称，过滤不足 3 个不同非空访客标识的地区。只发布截止日、地区名及签到人次到 `data/footprints.json`。访客标识用于降低小样本披露风险，不能作为实际独立人数。
+- GitHub Pages 从自建源站获取两个公开 JSON 文件。静态部署不得公开统计数据库、WAL、SHM、备份及目录列表。源站依赖 Apache 启用 `.htaccess`。Python 开发服务器不读取该文件，请仅绑定回环地址，避免在有真实访客记录的目录启动开发服务器。
+- 本地验证汇总逻辑可运行 `python3 -B -m unittest discover -s tests -v`。测试只使用虚构记录。
+
 ## 本地开发
 
 ```bash
@@ -41,7 +50,7 @@ nature / natcancer / nmeth / nprot / nbt / ncomms / natmachintell / natcomputsci
 gzip -dk data/rss_state.db.gz     # 或从 nature_task_generate 拷贝 rss_state.db
 
 # 2) 启动静态服务(localhost 是安全上下文,SW 可注册)
-python3 -m http.server 3000 --directory .
+python3 -m http.server 3000 --bind 127.0.0.1 --directory .
 # 打开 http://localhost:3000
 ```
 

@@ -22,3 +22,13 @@ RemoveEncoding .gz
 <Files "china.json">
   Header set Cache-Control "public, max-age=31536000, immutable"
 </Files>
+
+# 只对外提供论文库和脱敏汇总，禁止读取统计库、SQLite 日志及临时副本
+Options -Indexes
+<FilesMatch "(?i)^\.?metrics\.db.*$">
+  Require all denied
+</FilesMatch>
+<Files "footprints.json">
+  Header set Access-Control-Allow-Origin "*"
+  Header set Cache-Control "no-cache"
+</Files>

@@ -1,4 +1,4 @@
-"""Publish only daily, thresholded province counts. Never export visitor rows."""
+"""Publish only daily, thresholded geographic counts. Never export visitor rows."""
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import json
@@ -11,24 +11,48 @@ TZ = timezone(timedelta(hours=8))
 MIN_VISITORS = 3
 
 
+def locations(layer):
+    features = json.loads((DATA / f'{layer}.json').read_text(encoding='utf-8'))['features']
+    return [f['properties'] for f in features if f['properties'].get('name')]
+
+
 def aggregate(conn, boundary):
-    names = {p['properties']['name'] for p in json.loads(
-        (DATA / 'china.json').read_text(encoding='utf-8'))['features']} - {''}
-    # Allowlist province names from the same boundary file used for the map.
-    aliases = {n.removesuffix('省').removesuffix('市'): n for n in names}
-    for prefix in ('内蒙古', '广西', '宁夏', '新疆', '西藏', '香港', '澳门'):
-        aliases[prefix] = next(n for n in names if n.startswith(prefix))
-    conn.create_function('province_name', 1, lambda s: s if s in names else aliases.get(s))
-    rows = conn.execute("""
-        SELECT province_name(region) AS province, COUNT(*) AS n
-        FROM been_here_log
-        WHERE country='中国' AND ts < ? AND province_name(region) IS NOT NULL
-        GROUP BY province
-        HAVING COUNT(DISTINCT NULLIF(TRIM(uv_id), '')) >= ?
-        ORDER BY n DESC, province
-    """, (int(boundary.timestamp()), MIN_VISITORS))
+    # Only emit names from the basemaps. ip2region uses both English and Chinese.
+    countries = {alias.casefold(): p['name'] for p in locations('world')
+                 for alias in (p['name'], *p.get('aliases', ()))}
+    provinces = {}
+    for p in locations('china'):
+        name = p['name']
+        provinces[name] = name
+        for suffix in ('省', '市', '维吾尔自治区', '壮族自治区', '回族自治区', '自治区', '特别行政区'):
+            if name.endswith(suffix):
+                provinces[name.removesuffix(suffix)] = name
+                break
+
+    def country_name(country):
+        return countries.get((country or '').strip().casefold())
+
+    def province_name(country, region):
+        if country_name(country) == '中国':
+            return provinces.get((region or '').strip())
+
+    conn.create_function('country_name', 1, country_name)
+    conn.create_function('province_name', 2, province_name)
+
+    def counts(expression):
+        rows = conn.execute(f"""
+            SELECT {expression} AS place, COUNT(*) AS n
+            FROM been_here_log
+            WHERE ts < ?
+            GROUP BY place
+            HAVING place IS NOT NULL AND COUNT(DISTINCT NULLIF(TRIM(uv_id), '')) >= ?
+            ORDER BY n DESC, place
+        """, (int(boundary.timestamp()), MIN_VISITORS))
+        return [{'name': name, 'value': n} for name, n in rows]
+
     return {'through': (boundary.date() - timedelta(days=1)).isoformat(),
-            'provinces': [{'name': name, 'value': n} for name, n in rows]}
+            'provinces': counts('province_name(country, region)'),
+            'countries': counts('country_name(country)')}
 
 
 def main():

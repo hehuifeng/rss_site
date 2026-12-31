@@ -23,7 +23,7 @@
     </script>
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
     <link rel="manifest" href="./manifest.webmanifest" />
-    <link rel="stylesheet" href="styles.css?v=5" />
+    <link rel="stylesheet" href="styles.css?v=6" />
   </head>
   <body>
     <header>
@@ -182,18 +182,23 @@
       </div>
       <div class="atlas">
         <div>
-          <div class="row">
+          <div class="row map-head">
             <h3>签到地图</h3>
+            <div class="scope" role="group" aria-label="地图范围">
+              <button data-map="china" aria-pressed="true">中国</button>
+              <button data-map="world" aria-pressed="false">世界</button>
+            </div>
             <small id="map-date"></small>
           </div>
           <div id="map" aria-label="省级签到分布" role="img"></div>
           <div class="row legend">
             <span id="map-hint">选择地区查看签到人次</span>
-            <small>
+            <small id="map-scale">
               少
               <i></i>
               多
             </small>
+            <small id="map-key"></small>
           </div>
         </div>
         <div class="ranking">
@@ -205,9 +210,9 @@
         </div>
       </div>
       <p class="privacy">
-        签到时会记录 IP、浏览器信息和来源页面，明细仅站长可见。地图按 IP
-        估算省级地区，每日更新至前一天。仅展示达到 3
-        个不同访客标识的地区，不含海外或定位未知的签到。每次点击计为一次签到。
+        签到时会记录 IP、浏览器信息和来源页面，明细仅站长可见。每次点击计一次签到。
+        地图按 IP 估算地区，每日更新至前一天。中国地图按省级地区统计，世界地图按国家和地区统计，圆点不代表个人位置。
+        两种范围分别汇总，只展示至少有 3 个不同访客标识的地区。未达到门槛或无法定位的签到仍计入总数。
       </p>
     </main>
     <main class="view prose" id="about" hidden>
@@ -327,7 +332,7 @@ ai; artificial intelligence; machine learning; ml; deep learning; dl; neural net
       <h2>隐私说明</h2>
       <p class="tag-note">
         访问本站及点击「我来过」会记录
-        IP、浏览器信息（User-Agent）与来源页面，用于访问统计。访客明细仅站长可见。「足迹」公开展示按日汇总的省级签到人次，仅列出至少有
+        IP、浏览器信息（User-Agent）与来源页面，用于访问统计。访客明细仅站长可见。「足迹」按省级地区或国家和地区展示截至前一天的签到人次，仅列出至少有
         3 个不同访客标识的地区，不提供个人记录。
       </p>
 
@@ -342,7 +347,7 @@ ai; artificial intelligence; machine learning; ml; deep learning; dl; neural net
       </p>
     </main>
     <footer><span id="site-stats" aria-live="polite"></span></footer>
-    <script src="./footprints.js?v=3"></script>
+    <script src="./footprints.js?v=4"></script>
     <script src="./app.js?v=5"></script>
     <script>
       // Service Worker:壳与数据库缓存(离线可用/回访秒开)

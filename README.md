@@ -16,7 +16,7 @@
   抓取 RSS → 翻译 → 写库 → VACUUM → gzip -9(28MB → ~8.5MB)
     ├─ 写入 data/rss_state.db[.gz]    ← paper.huifeng.he.cn(Apache)直接对外服务
     └─ 上传阿里云 OSS                  ← GitHub Pages 版前端的数据主源
-  git 只提交代码变更(data/ 不进版本库)
+  data/ 中仅两张静态底图随代码提交
 
 前端(index.html + app.js + sw.js,两处部署共用一套代码)
   数据库多源回退: ①OSS ②同源 ./data/rss_state.db.gz ③paper.huifeng.he.cn 兜底
@@ -39,8 +39,10 @@ nature / natcancer / nmeth / nprot / nbt / ncomms / natmachintell / natcomputsci
 开发前先读 [DESIGN.md](DESIGN.md)。公开页在 `?tab=footprints`，签到沿用 `/api/metrics/been_here`，`stats.html` 与管理员接口保持独立。足迹、说明按需加载，不依赖论文库。
 
 - 在自建源站运行 `python3 scripts/export_footprints.py`（Python 3.9+）。现有相邻项目的 `nature_task_generate/run_daily.sh` 已在论文抓取前调用它。迁移部署时需保留这一步。导出失败会保留上次快照。
-- 脚本只读 `data/metrics.db`，按北京时间汇总到前一天，匹配 `data/china.json` 中的省级名称，过滤不足 3 个不同非空访客标识的地区。只发布截止日、地区名及签到人次到 `data/footprints.json`。访客标识用于降低小样本披露风险，不能作为实际独立人数。
-- GitHub Pages 从自建源站获取两个公开 JSON 文件。静态部署不得公开统计数据库、WAL、SHM、备份及目录列表。源站依赖 Apache 启用 `.htaccess`。Python 开发服务器不读取该文件，请仅绑定回环地址，避免在有真实访客记录的目录启动开发服务器。
+- 脚本只读 `data/metrics.db`，按北京时间汇总到前一天。中国视图按省级地区、世界视图按国家和地区分别统计，名称只取自底图。两种范围独立过滤不足 3 个不同非空访客标识的地区。一个地区即使没有单独列出，其签到仍可计入所属国家的合计。访客标识不能作为实际独立人数。
+- 每日快照 `data/footprints.json` 仅含截止日以及两组地区名和签到人次。两个站点都从自建源站获取快照，每次打开页面时重新验证。静态部署不得公开统计数据库、WAL、SHM、备份及目录列表。源站依赖 Apache 启用 `.htaccess`。Python 开发服务器不读取该文件，请仅绑定回环地址，避免在有真实访客记录的目录启动开发服务器。
+- 中国底图沿用 `data/china.json`。世界视图的 `data/world.json` 使用 [Natural Earth 陆地轮廓](https://www.naturalearthdata.com/downloads/110m-physical-vectors/110m-land/) 和 [1:50m 地名标记](https://github.com/nvkelso/natural-earth-vector/tree/master/geojson)，坐标取整至小数点后三位。固定圆点表示汇总地区，别名匹配 ip2region 的中英文名称。底图不含访客信息。
+- 两张底图按需加载，优先使用 OSS。OSS 出错或 2.5 秒内未完成时并行请求本站副本，先完成者生效，总时限 45 秒。底图可长期缓存。汇总请求独立等待 30 秒，地图和列表可分别显示并重试。
 - 本地验证汇总逻辑可运行 `python3 -B -m unittest discover -s tests -v`。测试只使用虚构记录。
 
 ## 本地开发
@@ -64,6 +66,7 @@ sql.js(`sql-wasm.js`/`sql-wasm.wasm`)已 vendor 在仓库根目录,无需 npm �
 4. OSS 控制台配置 CORS:来源 `https://hehuifeng.github.io`、`https://paper.huifeng.he.cn`、
    `http://localhost:*`;方法 GET/HEAD;AllowedHeaders `*`;ExposeHeaders `ETag, Last-Modified, Content-Length`;
 5. 在 `app.js` 顶部把 `OSS_DB_URL` 填为外链地址(留空则跳过该候选)。
+6. 使用已安装 `oss2` 的环境执行 `python3 scripts/upload_maps.py`。脚本读取相邻项目的 OSS 配置，仅上传上述两张 gzip 压缩的公开底图，按内容哈希生成文件名并校验。更换底图时先上传，再将输出的版本串同步到 `footprints.js` 的 `versions`，并更新 `index.html`、`sw.js` 中的脚本版本和缓存版本。更换桶时同步修改 `footprints.js` 的 `oss`。
 
 未配置 OSS 时 cron 自动跳过上传(仅告警),自建部署不受影响。
 
@@ -79,7 +82,7 @@ sql.js(`sql-wasm.js`/`sql-wasm.wasm`)已 vendor 在仓库根目录,无需 npm �
 | 部署 | 壳 | 数据库 | 备注 |
 |---|---|---|---|
 | paper.huifeng.he.cn | Apache 直挂本目录 | 同源 `data/`(`.htaccess` 控制 CORS/缓存) | Cloudflare 在前,`.gz` 不被边缘缓存,故作兜底 |
-| hehuifeng.github.io | `master` 分支(GitHub Pages) | OSS 主源 → 同源 404 → ③兜底 | data/ 不进 git,仓库保持 KB 级 |
+| hehuifeng.github.io | `master` 分支(GitHub Pages) | OSS 主源 → 同源 404 → ③兜底 | data/ 仅同步 china.json 和 world.json |
 
 - `sw.js` 修改后必须 bump 文件内 `VERSION`,否则客户端不更新;
 - 排查加载问题:浏览器控制台过滤 `[db]`,会打印每个数据源的成败;DevTools →

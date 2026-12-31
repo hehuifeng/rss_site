@@ -5,7 +5,7 @@
  * - 其余请求(metrics API、外链)一律放行,绝不缓存
  * 注意:每次修改本文件必须 bump VERSION,否则客户端不会更新
  */
-const VERSION = 'v5';
+const VERSION = 'v6';
 const SHELL_CACHE = `pt-shell-${VERSION}`;
 const DB_CACHE = 'pt-db-v2'; // 独立于界面版本，保留已有离线数据库
 const META_CACHE = 'pt-meta-v2'; // 每个 URL 的上次 revalidate 时间戳
@@ -17,8 +17,8 @@ const REVALIDATE_INTERVAL = 6 * 3600e3;
 const SHELL_ASSETS = [
   './',
   './index.html',
-  './styles.css?v=5',
-  './footprints.js?v=3',
+  './styles.css?v=6',
+  './footprints.js?v=4',
   './app.js?v=5',
   './sql-wasm.js',
   './favicon.svg',

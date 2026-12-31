@@ -18,10 +18,14 @@ RemoveEncoding .gz
   Header set Cache-Control "no-cache"
 </Files>
 
-# 中国地图 GeoJSON:静态不变,允许 Cloudflare 边缘长缓存(避免每次回源慢)
-<Files "china.json">
+# 仅允许两份公开底图跨域。内容变更时同步更新前端 URL 版本。
+<FilesMatch "^(china|world)\.json$">
+  Header set Access-Control-Allow-Origin "*"
   Header set Cache-Control "public, max-age=31536000, immutable"
-</Files>
+  <IfModule mod_deflate.c>
+    SetOutputFilter DEFLATE
+  </IfModule>
+</FilesMatch>
 
 # 只对外提供论文库和脱敏汇总，禁止读取统计库、SQLite 日志及临时副本
 Options -Indexes

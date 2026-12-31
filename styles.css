@@ -920,6 +920,31 @@ html[data-theme='dark'] #dateError {
     600 17px system-ui,
     sans-serif;
 }
+.map-head {
+  flex-wrap: wrap;
+}
+.scope {
+  display: flex;
+  margin-right: auto;
+  gap: 4px;
+}
+.scope button {
+  min-width: 52px;
+  border-radius: 8px;
+  padding: 8px;
+  text-decoration: none;
+}
+.scope button[aria-pressed='true'] {
+  background: var(--green);
+  color: var(--paper);
+  text-decoration: none;
+}
+.scope button[aria-pressed='false']:hover {
+  text-decoration: underline;
+}
+#map-key:empty {
+  display: none;
+}
 #map {
   margin: 8px 0;
 }
@@ -942,10 +967,33 @@ html[data-theme='dark'] #dateError {
   pointer-events: none;
   stroke: none;
 }
+#map.world svg {
+  height: auto;
+}
+#map .land {
+  pointer-events: none;
+  stroke: none;
+  fill: color-mix(in srgb, var(--green) 19%, var(--paper));
+}
+#map circle {
+  cursor: pointer;
+  fill: var(--green);
+  stroke: var(--paper);
+  stroke-width: 3px;
+}
+#map.world text {
+  font-size: 30px;
+}
+@media (max-width: 500px) {
+  #map.world text {
+    font-size: 44px;
+  }
+}
 #map .highlight {
   fill: #bb8037;
 }
 .legend {
+  flex-wrap: wrap;
   font-size: 14px;
   color: var(--green);
 }

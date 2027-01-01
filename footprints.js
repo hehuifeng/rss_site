@@ -54,7 +54,7 @@ const Footprints = (() => {
       });
       if (!data.ok || !Number.isSafeInteger(data.total)) throw new Error('Invalid response');
       count(data.total);
-      message.textContent = '签到成功 · 第 ' + data.total.toLocaleString() + ' 次';
+      message.textContent = '签到成功 · 第 ' + data.total.toLocaleString() + ' 次 · 地图次日更新';
       try {
         localStorage.setItem(
           'pt_been_here_clicks',
@@ -157,7 +157,87 @@ const Footprints = (() => {
     return resources.get(key);
   }
 
-  function draw(geo, rows, world) {
+  // Change only the SVG viewport. Keep labels and world markers close to their original size.
+  function enableZoom(svg, tip, view, onReset) {
+    const { width, height } = svg.viewBox.baseVal;
+    const limit = 32;
+    const clamp = (n, max) => Math.min(max, Math.max(0, n));
+    const minus = get('map-out'), plus = get('map-in'), reset = get('map-reset');
+    function move(scale, x, y) {
+      const w = width / scale, h = height / scale;
+      if (scale === 1 && view.scale > 1) onReset();
+      view.scale = scale;
+      view.x = clamp(x, width - w);
+      view.y = clamp(y, height - h);
+      svg.setAttribute('viewBox', [view.x, view.y, w, h].join(' '));
+      svg.style.setProperty('--map-symbol-scale', Math.min(1, 1.25 / scale));
+      svg.classList.toggle('zoomed', scale > 1);
+      tip.hidden = true;
+      if (reset) {
+        minus.disabled = reset.disabled = scale === 1;
+        plus.disabled = scale === limit;
+      }
+    }
+    function zoom(factor, point) {
+      const scale = Math.max(1, Math.min(limit, view.scale * factor));
+      if (scale === view.scale) return;
+      const x = point?.x ?? view.x + width / (2 * view.scale);
+      const y = point?.y ?? view.y + height / (2 * view.scale);
+      const ratio = view.scale / scale;
+      move(scale, x + (view.x - x) * ratio, y + (view.y - y) * ratio);
+    }
+    const home = () => move(1, 0, 0);
+    if (reset) {
+      minus.onclick = () => zoom(0.5);
+      plus.onclick = () => zoom(2);
+      reset.onclick = home;
+    }
+    svg.addEventListener('wheel', (e) => {
+      if (e.ctrlKey || e.metaKey || !e.deltaY || !e.cancelable) return;
+      if ((view.scale === 1 && e.deltaY > 0) || (view.scale === limit && e.deltaY < 0)) return;
+      e.preventDefault();
+      const point = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse());
+      const delta = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 300 : 1);
+      zoom(2 ** (-Math.sign(delta) * Math.min(1, Math.abs(delta) / 300)), point);
+    }, { passive: false });
+
+    let drag, moved = false;
+    svg.onpointerdown = (e) => {
+      tip.hidden = true;
+      if (!e.isPrimary || e.button !== 0) return;
+      moved = false;
+      if (view.scale === 1) return;
+      e.target.setPointerCapture(e.pointerId);
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, left: view.x, top: view.y };
+    };
+    svg.addEventListener('pointermove', (e) => {
+      if (drag?.id !== e.pointerId) return;
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      if (!moved && Math.hypot(dx, dy) < 4) return;
+      moved = true;
+      svg.classList.add('dragging');
+      const pixels = svg.getScreenCTM().a;
+      move(view.scale, drag.left - dx / pixels, drag.top - dy / pixels);
+    });
+    svg.onlostpointercapture = (e) => {
+      if (e.pointerId !== drag?.id) return;
+      drag = null;
+      svg.classList.remove('dragging');
+    };
+    svg.addEventListener('click', (e) => {
+      if (moved) e.stopPropagation();
+    }, true);
+
+    move(view.scale, view.x, view.y);
+    return (shape) => {
+      if (!shape) return home();
+      const box = shape.getBBox();
+      const scale = Math.max(1, Math.min(limit, 0.45 * Math.min(width / box.width, height / box.height)));
+      move(scale, box.x + (box.width - width / scale) / 2, box.y + (box.height - height / scale) / 2);
+    };
+  }
+
+  function draw(geo, rows, world, view) {
     const values = new Map(rows.map((r) => [r.name, r.value]));
     const max = Math.max(1, ...values.values());
     const ns = 'http://www.w3.org/2000/svg';
@@ -175,7 +255,8 @@ const Footprints = (() => {
       const { name, centroid, center } = feature.properties;
       const point = world ? feature.geometry.coordinates : centroid || center;
       if (!values.has(name) || !point) return;
-      let [x, y] = project(point);
+      const [cx, cy] = project(point);
+      let x = cx, y = cy;
       const text = world ? name : shortName(name);
       const half = text.length * (world ? 22 : 11);
       const overlaps = (cy) => labels.some(
@@ -191,6 +272,8 @@ const Footprints = (() => {
         if (y === undefined) return;
       } else if (overlaps(y)) return;
       const label = document.createElementNS(ns, 'text');
+      label.style.transformOrigin = cx + 'px ' + cy + 'px';
+      if (!world && (text === '香港' || text === '澳门')) label.setAttribute('dy', 18);
       label.setAttribute('x', x);
       label.setAttribute('y', y);
       label.textContent = text;
@@ -199,7 +282,10 @@ const Footprints = (() => {
     function shortName(name) {
       return name.replace(/(维吾尔自治区|壮族自治区|回族自治区|自治区|特别行政区|省|市)$/, '');
     }
-    let pinned = '';
+    let pinned = '', locate;
+    const instructions = geo
+      ? matchMedia('(pointer: fine)').matches ? '滚轮缩放，放大后可拖动' : '点按 + 放大后可拖动'
+      : '选择地区查看签到人次';
     function focus(name) {
       for (const [key, path] of paths) path.classList.toggle('highlight', key === name);
       for (const [key, btn] of buttons) {
@@ -207,17 +293,21 @@ const Footprints = (() => {
         btn.setAttribute('aria-pressed', String(key === pinned));
       }
       hint.textContent = !name
-        ? '选择地区查看签到人次'
-        : name + ' · ' + (values.has(name) ? values.get(name).toLocaleString() + ' 人次' : '暂无公开数据');
+        ? instructions
+        : name + ' · ' + (values.has(name) ? values.get(name).toLocaleString() + ' 人次' : '暂无签到记录');
     }
     function bind(el, name) {
       el.onpointerenter = () => focus(name);
       el.onpointerleave = () => focus(pinned);
-      el.onfocus = () => focus(name);
-      el.onblur = () => focus(pinned);
+      // SVG focus listeners can give an entire province a rectangular browser focus ring.
+      if (el === buttons.get(name)) {
+        el.onfocus = () => focus(name);
+        el.onblur = () => focus(pinned);
+      }
       el.onclick = () => {
         pinned = pinned === name ? '' : name;
         focus(pinned);
+        if (el === buttons.get(name)) locate?.(paths.get(pinned));
       };
     }
     for (const f of geo?.features || []) {
@@ -289,7 +379,11 @@ const Footprints = (() => {
     tip.className = 'map-tip';
     // Translate relative to the map, never to the page. No easing on pointer tracking.
     svg.onpointermove = (event) => {
-      if (event.pointerType !== 'mouse' || !event.target.matches('path:not(.boundary, .land), circle')) {
+      if (
+        event.pointerType !== 'mouse' || event.buttons ||
+        !event.target.matches('path:not(.boundary, .land), circle') ||
+        (pinned && event.target === paths.get(pinned))
+      ) {
         tip.hidden = true;
         return;
       }
@@ -304,8 +398,14 @@ const Footprints = (() => {
       tip.hidden = true;
     };
     tip.hidden = true;
-    if (geo) map.replaceChildren(svg, tip);
-    else map.replaceChildren();
+    if (get('map-zoom')) get('map-zoom').hidden = !geo;
+    if (geo) {
+      map.replaceChildren(svg, tip);
+      locate = enableZoom(svg, tip, view, () => {
+        pinned = '';
+        focus('');
+      });
+    } else map.replaceChildren();
     focus('');
   }
 
@@ -313,6 +413,7 @@ const Footprints = (() => {
   function loadMap() {
     const current = ++generation;
     const world = layer === 'world';
+    const view = { x: 0, y: 0, scale: 1 };
     const unit = world ? '国家和地区' : '省级地区';
     for (const btn of scopes) btn.setAttribute('aria-pressed', String(btn.dataset.map === layer));
     map.classList.toggle('world', world);
@@ -324,16 +425,16 @@ const Footprints = (() => {
       if (current !== generation) return;
       const names = geo && new Set(geo.features.map((f) => f.properties.name));
       const rows = (summary?.[world ? 'countries' : 'provinces'] || []).filter(
-        (r) => r?.name && (!names || names.has(r.name)) && Number.isSafeInteger(r.value) && r.value >= 3,
+        (r) => r?.name && (!names || names.has(r.name)) && Number.isSafeInteger(r.value) && r.value > 0,
       );
-      draw(geo, rows, world);
+      draw(geo, rows, world, view);
       get('map-date').textContent = summary ? '截至 ' + summary.through : '';
       retry.hidden = geo !== null && summary !== null;
       const notices = [];
       if (!geo) notices.push(geo === null ? '底图暂不可用' : '正在加载底图…');
       if (!summary) notices.push(summary === null ? '地区汇总暂不可用' : '正在加载地区汇总…');
       if (summary)
-        notices.push(rows.length ? '已展示 ' + rows.length + ' 个' + unit : '暂无达到公开条件的地区');
+        notices.push(rows.length ? '已展示 ' + rows.length + ' 个' + unit : '暂无可定位的签到记录');
       status.textContent = notices.join(' · ');
     }
     render();

@@ -945,14 +945,70 @@ html[data-theme='dark'] #dateError {
 #map-key:empty {
   display: none;
 }
-#map {
+.map-stage {
+  position: relative;
   margin: 8px 0;
+}
+#map-zoom {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+}
+#map.world + #map-zoom {
+  position: static;
+  width: fit-content;
+  margin: 4px 0 0 auto;
+}
+#map-zoom button {
+  border-radius: 8px;
+  padding: 0 8px;
+  min-width: 40px;
+  min-height: 36px;
+  font-size: 20px;
+}
+#map-zoom #map-reset {
+  font-size: 14px;
+}
+#map-zoom button:disabled {
+  color: var(--muted);
+  opacity: 0.6;
+  cursor: default;
+  text-decoration: none;
+}
+@media (pointer: coarse), (max-width: 860px) {
+  #map-zoom button {
+    min-width: 44px;
+    min-height: 44px;
+  }
 }
 #map svg {
   width: 100%;
   height: clamp(340px, 55vh, 550px);
   display: block;
+  overflow: hidden;
+  user-select: none;
   touch-action: pan-y pinch-zoom;
+  -webkit-tap-highlight-color: transparent;
+}
+#map svg.zoomed {
+  cursor: grab;
+  touch-action: pinch-zoom;
+}
+#map svg.dragging,
+#map svg.dragging * {
+  cursor: grabbing;
+}
+#map text,
+#map circle {
+  transform: scale(var(--map-symbol-scale, 1));
+}
+#map circle {
+  transform-box: fill-box;
+  transform-origin: center;
 }
 #map path {
   fill: color-mix(in srgb, var(--green) var(--tone, 11%), var(--paper));
@@ -1113,6 +1169,10 @@ html[data-theme='dark'] #dateError {
   }
 }
 @media (max-width: 400px) {
+  /* Keep the ranking still when the selected country changes the hint length. */
+  #map-key:not(:empty) {
+    flex-basis: 100%;
+  }
   .tab {
     width: 40px;
   }

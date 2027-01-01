@@ -1,4 +1,4 @@
-"""Publish only daily, thresholded geographic counts. Never export visitor rows."""
+"""Publish daily geographic counts for all mapped sign-ins. Never export visitor rows."""
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import json
@@ -8,7 +8,6 @@ import tempfile
 
 DATA = Path(__file__).resolve().parents[1] / 'data'
 TZ = timezone(timedelta(hours=8))
-MIN_VISITORS = 3
 
 
 def locations(layer):
@@ -45,9 +44,9 @@ def aggregate(conn, boundary):
             FROM been_here_log
             WHERE ts < ?
             GROUP BY place
-            HAVING place IS NOT NULL AND COUNT(DISTINCT NULLIF(TRIM(uv_id), '')) >= ?
+            HAVING place IS NOT NULL
             ORDER BY n DESC, place
-        """, (int(boundary.timestamp()), MIN_VISITORS))
+        """, (int(boundary.timestamp()),))
         return [{'name': name, 'value': n} for name, n in rows]
 
     return {'through': (boundary.date() - timedelta(days=1)).isoformat(),

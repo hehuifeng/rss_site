@@ -39,7 +39,7 @@ nature / natcancer / nmeth / nprot / nbt / ncomms / natmachintell / natcomputsci
 开发前先读 [DESIGN.md](DESIGN.md)。公开页在 `?tab=footprints`，签到沿用 `/api/metrics/been_here`，`stats.html` 与管理员接口保持独立。足迹、说明按需加载，不依赖论文库。
 
 - 在自建源站运行 `python3 scripts/export_footprints.py`（Python 3.9+）。现有相邻项目的 `nature_task_generate/run_daily.sh` 已在论文抓取前调用它。迁移部署时需保留这一步。导出失败会保留上次快照。
-- 脚本只读 `data/metrics.db`，按北京时间汇总到前一天。中国视图按省级地区、世界视图按国家和地区分别统计，名称只取自底图。两种范围独立过滤不足 3 个不同非空访客标识的地区。一个地区即使没有单独列出，其签到仍可计入所属国家的合计。访客标识不能作为实际独立人数。
+- 脚本只读 `data/metrics.db`，按北京时间汇总到前一天。中国视图按省级地区、世界视图按国家和地区分别统计，名称只取自底图。每次能匹配到地区的签到都计入对应视图，从 1 人次起展示，不按访客标识去重或筛选。无法定位的签到仍计入站点总人次。
 - 每日快照 `data/footprints.json` 仅含截止日以及两组地区名和签到人次。两个站点都从自建源站获取快照，每次打开页面时重新验证。静态部署不得公开统计数据库、WAL、SHM、备份及目录列表。源站依赖 Apache 启用 `.htaccess`。Python 开发服务器不读取该文件，请仅绑定回环地址，避免在有真实访客记录的目录启动开发服务器。
 - 中国底图沿用 `data/china.json`。世界视图的 `data/world.json` 使用 [Natural Earth 陆地轮廓](https://www.naturalearthdata.com/downloads/110m-physical-vectors/110m-land/) 和 [1:50m 地名标记](https://github.com/nvkelso/natural-earth-vector/tree/master/geojson)，坐标取整至小数点后三位。固定圆点表示汇总地区，别名匹配 ip2region 的中英文名称。底图不含访客信息。
 - 两张底图按需加载，优先使用 OSS。OSS 出错或 2.5 秒内未完成时并行请求本站副本，先完成者生效，总时限 45 秒。底图可长期缓存。汇总请求独立等待 30 秒，地图和列表可分别显示并重试。
